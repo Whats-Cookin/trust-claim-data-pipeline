@@ -9,6 +9,17 @@ except ImportError:
 
 from lib.config import DB_HOST, DB_NAME, DB_PASSWORD, DB_PORT, DB_USER
 
+# A private claim has no words and no names in the graph, and never goes out on a network
+# (trust_claim_backend src/lib/exposure.ts). Everything here reads claims through these two.
+PUBLIC_CLAIMS = """(SELECT * FROM "Claim" WHERE exposure = 'PUBLIC') AS public_claims"""
+# To send out: nor does a public claim that says the address of a private node.
+PUBLISHABLE_CLAIMS = """(
+    SELECT * FROM "Claim" c WHERE exposure = 'PUBLIC' AND NOT EXISTS (
+        SELECT 1 FROM "Node" n WHERE n.exposure <> 'PUBLIC'
+        AND n."nodeUri" IN (c.subject, c.object, c."sourceURI", c."issuerId")
+    )
+) AS publishable_claims"""
+
 # Global pool for non-Flask contexts (like cron jobs)
 _global_pool = None
 
@@ -84,7 +95,7 @@ def get_db_cursor():
 def get_claim(claim_id):
     with get_db_cursor() as cur:
         cur.execute(
-            'SELECT id, subject, claim, object, statement, "effectiveDate", "sourceURI", "howKnown", "dateObserved", "digestMultibase", author, curator, aspect, score, stars, amt, unit, "howMeasured", "intendedAudience", "respondAt", confidence, "issuerId", "issuerIdType", "claimAddress", proof FROM "Claim" WHERE id = %s',
+            'SELECT id, subject, claim, object, statement, "effectiveDate", "sourceURI", "howKnown", "dateObserved", "digestMultibase", author, curator, aspect, score, stars, amt, unit, "howMeasured", "intendedAudience", "respondAt", confidence, "issuerId", "issuerIdType", "claimAddress", proof FROM ' + PUBLIC_CLAIMS + ' WHERE id = %s',
             (claim_id,)
         )
         columns = [desc[0] for desc in cur.description]
@@ -93,14 +104,14 @@ def get_claim(claim_id):
 
 def unprocessed_claims_generator():
     with get_db_cursor() as cur:
-        # find latest processed claim
+        # find latest processed claim (a private claim never gets an edge, so its number is not among these)
         QUERY_LATEST_CLAIMID = 'SELECT MAX("claimId") FROM "Edge"'
         cur.execute(QUERY_LATEST_CLAIMID)
         latest_claimid = cur.fetchone()[0] or 0
 
         # Read data from the Claim model
         cur.execute(
-            'SELECT id, subject, claim, object, statement, "effectiveDate", "sourceURI", "howKnown", "dateObserved", "digestMultibase", author, curator, aspect, score, stars, amt, unit, "howMeasured", "intendedAudience", "respondAt", confidence, "issuerId", "issuerIdType", "claimAddress", proof FROM "Claim" WHERE id > %s',
+            'SELECT id, subject, claim, object, statement, "effectiveDate", "sourceURI", "howKnown", "dateObserved", "digestMultibase", author, curator, aspect, score, stars, amt, unit, "howMeasured", "intendedAudience", "respondAt", confidence, "issuerId", "issuerIdType", "claimAddress", proof FROM ' + PUBLIC_CLAIMS + ' WHERE id > %s',
             (latest_claimid,)
         )
 
@@ -116,7 +127,7 @@ def all_claims_generator():
     """Generator that yields ALL claims for reprocessing."""
     with get_db_cursor() as cur:
         cur.execute(
-            'SELECT id, subject, claim, object, statement, "effectiveDate", "sourceURI", "howKnown", "dateObserved", "digestMultibase", author, curator, aspect, score, stars, amt, unit, "howMeasured", "intendedAudience", "respondAt", confidence, "issuerId", "issuerIdType", "claimAddress", proof FROM "Claim" ORDER BY id'
+            'SELECT id, subject, claim, object, statement, "effectiveDate", "sourceURI", "howKnown", "dateObserved", "digestMultibase", author, curator, aspect, score, stars, amt, unit, "howMeasured", "intendedAudience", "respondAt", confidence, "issuerId", "issuerIdType", "claimAddress", proof FROM ' + PUBLIC_CLAIMS + ' ORDER BY id'
         )
 
         columns = [desc[0] for desc in cur.description]
@@ -130,7 +141,7 @@ def all_claims_generator():
 def unpublished_claims_generator():
     with get_db_cursor() as cur:
         cur.execute(
-            'SELECT id, subject, claim, object, statement, "effectiveDate", "sourceURI", "howKnown", "dateObserved", "digestMultibase", author, curator, aspect, score, stars, amt, unit, "howMeasured", "intendedAudience", "respondAt", confidence, "issuerId", "issuerIdType", "claimAddress", proof FROM "Claim" WHERE "claimAddress" is NULL or "claimAddress" = \'\''
+            'SELECT id, subject, claim, object, statement, "effectiveDate", "sourceURI", "howKnown", "dateObserved", "digestMultibase", author, curator, aspect, score, stars, amt, unit, "howMeasured", "intendedAudience", "respondAt", confidence, "issuerId", "issuerIdType", "claimAddress", proof FROM ' + PUBLISHABLE_CLAIMS + ' WHERE "claimAddress" is NULL or "claimAddress" = \'\''
         )
         columns = [desc[0] for desc in cur.description]
         while True:

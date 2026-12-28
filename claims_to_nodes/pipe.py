@@ -192,6 +192,9 @@ def process_all():
 def process_targeted(claim_id, subject_entity_type=None):
     # get claim by id
     raw_claim = get_claim(claim_id)
+    if raw_claim is None:
+        print(f"No public claim {claim_id}")
+        return
     process_claim(raw_claim, subject_entity_type)
 
 

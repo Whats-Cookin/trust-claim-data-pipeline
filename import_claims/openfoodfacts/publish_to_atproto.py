@@ -25,7 +25,7 @@ sys.path.insert(0, PROJECT_ROOT)
 from dotenv import load_dotenv
 load_dotenv(os.path.join(PROJECT_ROOT, ".env"))
 
-from lib.db import get_db_cursor, update_claim_address
+from lib.db import PUBLISHABLE_CLAIMS, get_db_cursor, update_claim_address
 
 ATPROTO_PDS_URL = os.getenv("ATPROTO_PDS_URL", "https://bsky.social")
 ATPROTO_HANDLE = os.getenv("ATPROTO_HANDLE")
@@ -56,10 +56,10 @@ def get_unpublished_off_claims():
     claims = []
     with get_db_cursor() as cur:
         cur.execute(
-            """SELECT id, subject, claim, object, statement, "effectiveDate",
+            f"""SELECT id, subject, claim, object, statement, "effectiveDate",
                       "sourceURI", "howKnown", aspect, score, stars, amt, unit,
                       confidence, "issuerId", "issuerIdType"
-               FROM "Claim"
+               FROM {PUBLISHABLE_CLAIMS}
                WHERE ("claimAddress" IS NULL OR "claimAddress" = '')
                  AND "sourceURI" LIKE 'https://world.openfoodfacts.org/%%'
                ORDER BY id"""

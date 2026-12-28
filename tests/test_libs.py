@@ -10,6 +10,7 @@ from PIL import Image
 
 from lib.cleaners import construct_uri, make_subject_uri, normalize_uri, get_base_url
 from lib.db import (
+    all_claims_generator,
     del_claim,
     execute_sql_query,
     get_claim,
@@ -281,3 +282,42 @@ def test_infer_details_falls_back_to_the_hostname_without_a_path(mock_get):
 
 if __name__ == "__main__":
     pytest.main([__file__])
+
+
+# A private claim is never read here (trust_claim_backend src/lib/exposure.ts), so none of its
+# words can end up in a node, a log or another network.
+@patch("lib.db.get_pool")
+@pytest.mark.parametrize(
+    "read",
+    [
+        lambda: get_claim(1),
+        lambda: list(unprocessed_claims_generator()),
+        lambda: list(all_claims_generator()),
+        lambda: list(unpublished_claims_generator()),
+    ],
+)
+def test_claims_are_read_without_the_private_ones(mock_get_pool, read):
+    _, cursor = _fake_pool(mock_get_pool)
+    cursor.fetchone.return_value = None if read.__code__.co_names[0] == "get_claim" else (1,)
+    cursor.fetchmany.return_value = []
+    cursor.description = []
+    read()
+    query = cursor.execute.call_args[0][0]
+    assert "exposure = 'PUBLIC'" in query
+
+
+def test_no_other_way_to_read_claims():
+    root = os.path.join(os.path.dirname(__file__), "..")
+    for name in ["lib/db.py", "claims_to_atproto.py", "claims_to_nodes/pipe.py", "import_claims/openfoodfacts/publish_to_atproto.py"]:
+        with open(os.path.join(root, name)) as source:
+            reads = [line for line in source if 'FROM "Claim"' in line and "DELETE" not in line]
+        assert all("exposure = 'PUBLIC'" in line for line in reads), name
+
+
+@patch("claims_to_nodes.pipe.process_claim")
+@patch("claims_to_nodes.pipe.get_claim", return_value=None)
+def test_a_private_claim_is_not_processed(_get_claim, process_claim):
+    from claims_to_nodes.pipe import process_targeted
+
+    process_targeted(1)
+    process_claim.assert_not_called()

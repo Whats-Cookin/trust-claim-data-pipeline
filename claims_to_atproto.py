@@ -23,7 +23,7 @@ sys.path.insert(0, PROJECT_ROOT)
 from dotenv import load_dotenv
 load_dotenv(os.path.join(PROJECT_ROOT, ".env"))
 
-from lib.db import get_db_cursor, update_claim_address
+from lib.db import PUBLISHABLE_CLAIMS, get_db_cursor, update_claim_address
 
 ATPROTO_PDS_URL = os.getenv("ATPROTO_PDS_URL", "https://bsky.social")
 ATPROTO_HANDLE = os.getenv("ATPROTO_HANDLE")
@@ -50,7 +50,7 @@ def unpublished_claims_generator():
                author, curator, aspect, score, stars, amt, unit,
                "howMeasured", "intendedAudience", "respondAt",
                confidence, "issuerId", "issuerIdType", "claimAddress", proof
-        FROM "Claim"
+        FROM {PUBLISHABLE_CLAIMS}
         WHERE ("claimAddress" IS NULL OR "claimAddress" = '')
           AND ({source_filter})
     '''
