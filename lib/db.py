@@ -8,6 +8,7 @@ except ImportError:
     FLASK_AVAILABLE = False
 
 from lib.config import DB_HOST, DB_NAME, DB_PASSWORD, DB_PORT, DB_USER
+from lib.log import failure
 
 # A private claim has no words and no names in the graph, and never goes out on a network
 # (trust_claim_backend src/lib/exposure.ts). Everything here reads claims through these two.
@@ -221,7 +222,7 @@ def get_entity_name(uri):
     try:
         row = execute_sql_query(query, (uri,))
     except Exception as e:
-        print("Could not read uri_entities for {}: {}".format(uri, e))
+        print("Could not read uri_entities: {}".format(failure(e)))
         return None
     if not row:
         return None
@@ -279,7 +280,6 @@ def get_node_by_uri(node_uri):
     row = execute_sql_query(select_node_sql, (node_uri,))
 
     if row is None:
-        print("{} not found in db".format(node_uri))
         return None
 
     return {

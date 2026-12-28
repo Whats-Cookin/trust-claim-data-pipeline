@@ -35,9 +35,6 @@ def normalize_uri(uri, issuer_id=None):
     if parsed_url.query:
         path = f"{path}?{parsed_url.query}"
 
-
-    print(f"Domain: {domain}  Path:{path}")
-
     # Add the http or https prefix if necessary
     if parsed_url.scheme:
         scheme = parsed_url.scheme

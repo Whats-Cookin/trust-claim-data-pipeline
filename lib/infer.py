@@ -6,6 +6,8 @@ from urllib.parse import urlparse, urljoin
 import requests
 from bs4 import BeautifulSoup
 
+from lib.log import failure
+
 
 def normalize_uri(uri, issuer_id=None):
     """
@@ -20,7 +22,7 @@ def normalize_uri(uri, issuer_id=None):
             parsed_issuer = urlparse(issuer_id)
             uri = f"{parsed_issuer.scheme}://{parsed_issuer.netloc}{uri}"
         except Exception as e:
-            print(f"Error normalizing URI with issuer: {e}")
+            print(f"Error normalizing URI with issuer: {failure(e)}")
 
     # Ensure proper protocol
     if not uri.startswith('http://') and not uri.startswith('https://'):
@@ -55,7 +57,7 @@ def extract_fallback_name(uri):
             hostname = hostname[4:]
         return hostname
     except Exception as e:
-        print(f"Error extracting fallback name: {e}")
+        print(f"Error extracting fallback name: {failure(e)}")
         return uri
 
 
@@ -137,7 +139,6 @@ def infer_details(uri, save_thumbnail=False):
     Returns:
         Tuple of (name, image_url) where either can be None
     """
-    print(f"Inferring details for: {uri}")
     name = None
     image_url = None
 
@@ -146,7 +147,6 @@ def infer_details(uri, save_thumbnail=False):
 
     # Skip non-http URIs
     if not uri or not uri.startswith(('http://', 'https://')):
-        print(f"Skipping non-http URI: {uri}")
         return (fallback_name, None)
 
     # Get the webpage content with timeout
@@ -161,7 +161,6 @@ def infer_details(uri, save_thumbnail=False):
 
         # Handle redirect
         if response.history:
-            print(f"Redirected from {uri} to {response.url}")
             uri = response.url
 
         # Try to parse JSON if content type indicates JSON
@@ -175,7 +174,7 @@ def infer_details(uri, save_thumbnail=False):
                     if name:
                         return (name, image_url)
             except json.JSONDecodeError:
-                print(f"Failed to parse JSON from {uri}")
+                print("Failed to parse the JSON of a page")
 
         # Parse as HTML
         if response.status_code == 200:
@@ -210,14 +209,13 @@ def infer_details(uri, save_thumbnail=False):
                 image_url = extract_image_from_html(soup, uri)
 
     except requests.RequestException as e:
-        print(f"Request error for {uri}: {e}")
+        print(f"Could not fetch a page: {failure(e)}")
     except Exception as e:
-        print(f"Error processing {uri}: {e}")
+        print(f"Error reading a page: {failure(e)}")
 
     # Use fallback name if nothing found
     if not name:
         name = fallback_name
-        print(f"Using fallback name: {name}")
 
     return (name, image_url)
 

@@ -183,7 +183,7 @@ def publish_unpublished():
     for claim in unpublished_claims_generator():
         if not is_useful(claim):
             skipped += 1
-            print(f"  Skipping claim {claim['id']} ({claim.get('subject', '?')[:40]}) - missing fields")
+            print(f"  Skipping claim {claim['id']} - missing fields")
             continue
 
         total += 1

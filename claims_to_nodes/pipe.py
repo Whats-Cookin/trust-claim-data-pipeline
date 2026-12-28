@@ -14,13 +14,13 @@ from lib.db import (
     update_node_type,
 )
 from lib.infer import extract_fallback_name, infer_details
+from lib.log import failure
 
 
 def get_or_create_node(node_uri, raw_claim, new_node=None, subject_entity_type_hint=None):
-    print("IN GET OR CREATE for " + node_uri)
     normalized_uri = normalize_uri(node_uri, raw_claim["issuerId"])
     if normalized_uri is None:
-        print(f"ERROR: Failed to normalize URI '{node_uri}' - skipping node creation")
+        print(f"ERROR: Failed to normalize a URI of claim {raw_claim.get('id')} - skipping node creation")
         return None
     node_uri = normalized_uri
     existing_node = get_node_by_uri(node_uri)
@@ -28,7 +28,7 @@ def get_or_create_node(node_uri, raw_claim, new_node=None, subject_entity_type_h
     # If node exists and we're trying to set it as CLAIM, ensure entType is correct
     if existing_node is not None:
         if new_node and new_node.get('entType') == 'CLAIM' and existing_node.get('entType') != 'CLAIM':
-            print(f"Updating existing node {node_uri} from {existing_node.get('entType')} to CLAIM")
+            print(f"Updating existing node {existing_node['id']} from {existing_node.get('entType')} to CLAIM")
             update_node_type(existing_node['id'], 'CLAIM')
             existing_node['entType'] = 'CLAIM'
         return existing_node
@@ -62,7 +62,7 @@ def get_or_create_node(node_uri, raw_claim, new_node=None, subject_entity_type_h
                 "descrip": "",
             }
         except Exception as e:
-            print(f"Error inferring details: {e}")
+            print(f"Error inferring details: {failure(e)}")
             # Create a minimal node to prevent future 404 errors
             node = {
                 "nodeUri": node_uri,
@@ -81,21 +81,20 @@ def get_or_create_node(node_uri, raw_claim, new_node=None, subject_entity_type_h
                 image_url = get_claim_image(claim_id)
                 if image_url:
                     node['image'] = image_url
-                    print(f"Set image on CLAIM node from Image table: {image_url}")
+                    print(f"Set image on the node of claim {claim_id} from Image table")
 
     # Insert node
     try:
-        print(f"INSERTING {node['nodeUri']}")
         node["id"] = insert_node(node)
+        print(f"Inserted node {node['id']} for claim {raw_claim.get('id')}")
     except Exception as e:
-        print(f"Error inserting node: {e}")
+        print(f"Error inserting a node for claim {raw_claim.get('id')}: {failure(e)}")
         # Node object is still returned even if insertion fails
 
     return node
 
 
 def get_or_create_edge(start_node, end_node, label, claim_id):
-    print("IN GET OR CREATE EDGE for {}".format(claim_id))
     if start_node is None or end_node is None:
         print(f"ERROR: Cannot create edge for claim {claim_id} - one or both nodes are None")
         return None
@@ -216,7 +215,7 @@ def process_claim(raw_claim, subject_entity_type=None):
         raw_claim: The claim data from the database
         subject_entity_type: Optional hint for subject entity type (PERSON/ORGANIZATION)
     """
-    print(raw_claim)
+    print(f"Processing claim {raw_claim['id']}")
 
     claim_type = raw_claim.get("claim", "").upper()
 
@@ -227,11 +226,11 @@ def process_claim(raw_claim, subject_entity_type=None):
         object_uri = raw_claim["object"]
 
         if not is_uri(subject_uri):
-            print(f"Subject {subject_uri} is NOT a valid URI, skipping SAME_AS claim {raw_claim['id']}")
+            print(f"Subject is NOT a valid URI, skipping SAME_AS claim {raw_claim['id']}")
             return
 
         if not object_uri or not is_uri(object_uri):
-            print(f"Object {object_uri} is NOT a valid URI, skipping SAME_AS claim {raw_claim['id']}")
+            print(f"Object is NOT a valid URI, skipping SAME_AS claim {raw_claim['id']}")
             return
 
         # Create subject and object nodes
@@ -247,7 +246,7 @@ def process_claim(raw_claim, subject_entity_type=None):
 
         # Create ONLY the same_as edge - no claim node, no subject/object/source edges
         get_or_create_edge(subject_node, object_node, "same_as", raw_claim["id"])
-        print(f"Created same_as edge between {subject_uri} and {object_uri} (SAME_AS claim {raw_claim['id']})")
+        print(f"Created same_as edge between nodes {subject_node['id']} and {object_node['id']} (SAME_AS claim {raw_claim['id']})")
         return
 
     # STANDARD CASE: All other claims become nodes with subject/object/source edges
@@ -272,7 +271,7 @@ def process_claim(raw_claim, subject_entity_type=None):
     # Step 2: Create subject node and edge: claim --subject--> subject
     subject_uri = raw_claim["subject"]
     if not is_uri(subject_uri):
-        print(f"Subject {subject_uri} is NOT a valid URI, skipping claim {raw_claim['id']}")
+        print(f"Subject is NOT a valid URI, skipping claim {raw_claim['id']}")
         return
 
     # Use the hint if provided, otherwise infer from URI

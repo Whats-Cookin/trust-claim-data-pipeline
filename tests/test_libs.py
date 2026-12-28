@@ -321,3 +321,44 @@ def test_a_private_claim_is_not_processed(_get_claim, process_claim):
 
     process_targeted(1)
     process_claim.assert_not_called()
+
+
+# A node can be private, and a log is read by more people than the graph is asked by.
+@pytest.mark.parametrize("fails", [None, requests.ConnectionError("no route to https://example.org/zqaddress"), psycopg2.IntegrityError('Key ("nodeUri")=(https://example.org/zqaddress) already exists')])
+@pytest.mark.parametrize("claim", ["rated", "SAME_AS"])
+def test_the_log_has_numbers_and_no_address_name_or_words(capsys, claim, fails):
+    from claims_to_nodes import pipe
+
+    raw = {key: None for key in ("score", "stars", "aspect")}
+    raw.update(id=7, claim=claim, subject="https://example.org/zqaddress", object="https://example.org/zqobject", sourceURI="https://example.org/zqsource", issuerId="did:web:zqissuer", statement="zqwords", author="zqname")
+    unreachable = isinstance(fails, requests.RequestException)
+    with (
+        patch.multiple(pipe, get_node_by_uri=MagicMock(return_value=None), get_entity_name=MagicMock(return_value="zqname"), get_claim_image=MagicMock(return_value="https://example.org/zqimage.png"),
+                       get_edge_by_endpoints=MagicMock(return_value=None), insert_edge=MagicMock(return_value=3), insert_node=MagicMock(return_value=5, side_effect=None if unreachable else fails)),
+        patch("requests.get", side_effect=fails if unreachable else None),
+    ):
+        try:
+            pipe.process_claim(raw)
+        except KeyError as error:  # a node that was not saved has no number
+            from lib.log import failure
+            print(failure(error))
+    written = "".join(capsys.readouterr())
+    assert "claim 7" in written
+    assert "zq" not in written
+
+
+def test_an_error_nobody_caught_keeps_its_message(capsys):
+    import sys
+
+    from lib.log import keep_messages_out
+
+    before = sys.excepthook
+    try:
+        keep_messages_out()
+        try:
+            raise ValueError("https://example.org/zqaddress")
+        except ValueError as error:
+            sys.excepthook(ValueError, error, error.__traceback__)
+    finally:
+        sys.excepthook = before
+    assert "Stopped: ValueError at test_libs.py" in capsys.readouterr().err

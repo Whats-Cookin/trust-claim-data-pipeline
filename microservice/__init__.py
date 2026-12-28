@@ -3,6 +3,7 @@ from claims_to_nodes.pipe import process_targeted, process_all
 from microservice.logconfig import *
 from lib.db import init_app
 from lib.config import APP_PORT
+from lib.log import failure
 
 def create_app():
     app = Flask(__name__)
@@ -26,8 +27,8 @@ def create_app():
             process_targeted(claim_id, subject_entity_type)
             return jsonify({"message": "Claim processed successfully"}), 200
         except Exception as e:
-            app.logger.error(f'Failed to process claim: {str(e)}')
-            return jsonify({"error": str(e)}), 500
+            app.logger.error(f'Failed to process claim: {failure(e)}')
+            return jsonify({"error": failure(e)}), 500
 
     # Keep old endpoint for backwards compatibility
     @app.route("/process_claim/<claim_id>", methods=["POST"])
@@ -37,8 +38,8 @@ def create_app():
             process_targeted(claim_id)
             return jsonify({"message": "Claim processed successfully"}), 200
         except Exception as e:
-            app.logger.error(f'Failed to process claim with id: "{claim_id}" : {str(e)}')
-            return jsonify({"error": str(e)}), 500
+            app.logger.error(f'Failed to process claim with id: "{claim_id}" : {failure(e)}')
+            return jsonify({"error": failure(e)}), 500
 
     @app.route("/health", methods=["GET"])
     def health():
@@ -55,8 +56,8 @@ def create_app():
             process_targeted(claim_id)
             return jsonify({"message": "Claim processed successfully", "claim_id": claim_id}), 200
         except Exception as e:
-            app.logger.error(f'Failed to process claim: {str(e)}')
-            return jsonify({"error": str(e)}), 500
+            app.logger.error(f'Failed to process claim: {failure(e)}')
+            return jsonify({"error": failure(e)}), 500
 
     @app.route("/process-claims", methods=["POST"])
     def process_claims_batch():
@@ -70,8 +71,8 @@ def create_app():
                 process_targeted(claim_id)
             return jsonify({"message": f"Processed {len(claim_ids)} claims", "claim_ids": claim_ids}), 200
         except Exception as e:
-            app.logger.error(f'Failed to process claims batch: {str(e)}')
-            return jsonify({"error": str(e)}), 500
+            app.logger.error(f'Failed to process claims batch: {failure(e)}')
+            return jsonify({"error": failure(e)}), 500
 
     @app.route("/regenerate-graph", methods=["POST"])
     def regenerate_graph():
@@ -80,8 +81,8 @@ def create_app():
             process_all()
             return jsonify({"message": "Graph regeneration complete"}), 200
         except Exception as e:
-            app.logger.error(f'Failed to regenerate graph: {str(e)}')
-            return jsonify({"error": str(e)}), 500
+            app.logger.error(f'Failed to regenerate graph: {failure(e)}')
+            return jsonify({"error": failure(e)}), 500
 
     return app
 
